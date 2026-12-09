@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マインスイーパーの推理実験</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1 id="title">マインスイーパーの推理実験</h1>
+<p>卒業研究のための実験です。マインスイーパーの問題を<b>5問</b>解いてもらいます。どの問題も、勘に頼らず推理だけで解けるように作ってあります。</p>
+
+<!-- 名前の登録 -->
+<section id="register" class="hidden">
+  <div class="box">
+    <p style="margin-top:0"><b>はじめに</b></p>
+    <ul class="note" style="margin:0; padding-left:1.2em">
+      <li>解いている間の操作（どのマスをいつ開けたか）と、簡単なアンケートの答えが記録され、研究に使われます。</li>
+      <li>名前は<b>ニックネーム</b>で構いません（本名は入れないでください）。結果は個人が分からない形でまとめます。</li>
+      <li>途中でやめても構いません。</li>
+    </ul>
+  </div>
+  <p><label><input type="checkbox" id="agree"> 上の内容に同意して参加します</label></p>
+  <div class="bar">
+    <input type="text" id="name" maxlength="20" placeholder="ニックネーム">
+    <button id="reg" class="primary" disabled>登録する</button>
+  </div>
+  <p id="regmsg" class="note"></p>
+</section>
+
+<!-- 問題の一覧 -->
+<section id="menu" class="hidden">
+  <p><span id="hello"></span>　<button id="switch" style="font-size:13px; padding:4px 10px">別の人として登録</button></p>
+  <p class="note">問題1から順に解いてください。1問の目安は数分です。左クリックで開ける、右クリック（スマホは「旗モード」）で旗を立てます。</p>
+  <ul class="list" id="list"></ul>
+  <p id="finished" class="box hidden">5問すべて終わりました。ご協力ありがとうございました！</p>
+  <p id="unsent" class="note"></p>
+</section>
+</main>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+$("title").textContent = EXP.title;
+document.title = EXP.title;
+const params = new URLSearchParams(location.search);
+
+function showRegister() {
+  $("register").classList.remove("hidden");
+  $("menu").classList.add("hidden");
+}
+
+function showMenu(user) {
+  $("register").classList.add("hidden");
+  $("menu").classList.remove("hidden");
+  $("hello").textContent = `${user.name} さん`;
+  const done = getDone(user);
+  const list = $("list");
+  list.textContent = "";
+  for (const p of EXP.puzzles) {
+    const li = document.createElement("li");
+    const left = document.createElement("span");
+    left.textContent = `問題 ${p.no}`;
+    const right = document.createElement("span");
+    right.style.display = "flex"; right.style.gap = "10px"; right.style.alignItems = "center";
+    const state = done[p.no];
+    if (state) {
+      const tag = document.createElement("span");
+      tag.className = "tag " + state;
+      tag.textContent = state === "won" ? "クリア" : "あきらめた";
+      right.appendChild(tag);
+    }
+    const a = document.createElement("a");
+    a.className = "btn" + (state ? "" : " primary");
+    a.href = `play.html?q=${p.no}`;
+    a.textContent = state ? "もう一度" : "解く";
+    right.appendChild(a);
+    li.append(left, right);
+    list.appendChild(li);
+  }
+  $("finished").classList.toggle("hidden", EXP.puzzles.some(p => !done[p.no]));
+}
+
+$("agree").addEventListener("change", check);
+$("name").addEventListener("input", check);
+function check() { $("reg").disabled = !($("agree").checked && $("name").value.trim()); }
+
+$("reg").addEventListener("click", () => {
+  const name = $("name").value.trim().slice(0, 20);
+  if (!name) return;
+  const user = registerUser(name);
+  const next = Number(params.get("next"));
+  if (puzzleByNo(next)) location.href = `play.html?q=${next}`;
+  else showMenu(user);
+});
+
+$("switch").addEventListener("click", () => {
+  if (!confirm("別の人として登録し直しますか？（今の人の記録は送信済みなので消えません）")) return;
+  localStorage.removeItem(STORE.user);
+  $("name").value = ""; $("agree").checked = false; check();
+  showRegister();
+});
+
+const user = getUser();
+if (user) showMenu(user); else showRegister();
+
+// 前に送れなかった記録があれば送り直す
+flushUnsent().then(n => {
+  $("unsent").textContent = n ? `まだ送れていない記録が ${n} 件あります（通信できるときに自動で送ります）。` : "";
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>問題</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<p class="note"><a href="index.html">← 問題の一覧</a>　<span id="who"></span></p>
+<h1 id="title">問題</h1>
+<p class="note">「スタート」を押すと最初のマスが開き、時間の記録が始まります。<br>
+左クリックで開ける／右クリックで旗。スマホは「旗モード」を押してからタップ。間違えて地雷を開けたら「1手戻す」で戻れます。</p>
+
+<div class="bar">
+  <button id="start" class="primary">スタート</button>
+  <button id="undo" disabled title="直前の操作を取り消します（Ctrl+Z でも戻せます）">1手戻す</button>
+  <button id="flagmode" aria-pressed="false" disabled>旗モード</button>
+  <button id="giveup" disabled>あきらめる</button>
+  <span>残りの地雷：<b id="left">-</b></span>
+</div>
+<p id="msg"></p>
+<div id="board"></div>
+
+<form id="survey" onsubmit="return false">
+  <label class="q">この問題はどれくらい難しかったですか？</label>
+  <div class="scale" id="q-diff"></div>
+  <label class="q">勘で開けたところはありましたか？</label>
+  <div class="scale">
+    <label><input type="radio" name="guess" value="none"> なかった</label>
+    <label><input type="radio" name="guess" value="some"> 少しあった</label>
+    <label><input type="radio" name="guess" value="many"> たくさんあった</label>
+  </div>
+  <label class="q">一番悩んだ場所や、気づいたこと（自由に）</label>
+  <textarea id="comment" maxlength="1000"></textarea>
+  <p><button id="send" class="primary">答えて送信する</button></p>
+</form>
+
+<div id="after" class="box hidden" style="margin-top:20px">
+  <p id="aftermsg" style="margin-top:0"></p>
+  <p style="margin-bottom:0"><a id="next" class="btn primary" href="index.html">次の問題へ</a>　<a class="btn" href="index.html">一覧に戻る</a></p>
+</div>
+</main>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const NO = Number(params.get("q"));
+const P = puzzleByNo(NO);
+const user = getUser();
+if (!user) location.replace(`index.html?next=${NO}`);
+if (!P) location.replace("index.html");
+
+$("title").textContent = `問題 ${NO}`;
+document.title = `問題 ${NO}`;
+$("who").textContent = user ? `${user.name} さん` : "";
+
+const R = P.rows, C = P.cols;
+const mineSet = new Set(P.mines.map(([r, c]) => r + "," + c));
+const isMine = (r, c) => mineSet.has(r + "," + c);
+const num = (r, c) => P.numbers[r][c];
+
+let opened = new Set(), flagged = new Set(), log = [], t0, state = "ready";   // ready / playing / won / lost / gave_up / sent
+let history = [], undoCount = 0, flagMode = false;
+let session = null;   // この回の記録の id と開始時刻
+const cells = [];
+
+function neighbors(r, c) {
+  const out = [];
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    if (!dr && !dc) continue;
+    const rr = r + dr, cc = c + dc;
+    if (rr >= 0 && rr < R && cc >= 0 && cc < C) out.push([rr, cc]);
+  }
+  return out;
+}
+
+function build() {
+  const el = $("board");
+  el.style.gridTemplateColumns = `repeat(${C}, var(--cell))`;
+  for (let r = 0; r < R; r++) {
+    cells.push([]);
+    for (let c = 0; c < C; c++) {
+      const d = document.createElement("div");
+      d.className = "cell";
+      d.addEventListener("click", () => act(flagMode ? "flag" : "open", r, c));
+      d.addEventListener("contextmenu", e => { e.preventDefault(); act("flag", r, c); });
+      el.appendChild(d);
+      cells[r].push(d);
+    }
+  }
+}
+
+const now = () => Math.round(performance.now() - t0);
+
+function openCell(r, c) {
+  const stack = [[r, c]];
+  let count = 0;
+  while (stack.length) {
+    const [y, x] = stack.pop();
+    const k = y + "," + x;
+    if (opened.has(k) || flagged.has(k)) continue;
+    opened.add(k); count++;
+    const n = num(y, x);
+    if (n === 0) neighbors(y, x).forEach(p => stack.push(p));
+  }
+  return count;
+}
+
+function renderAll() {
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    const k = r + "," + c, d = cells[r][c];
+    d.className = "cell"; d.textContent = "";
+    if (opened.has(k)) {
+      d.classList.add("open");
+      const n = num(r, c);
+      if (n > 0) { d.textContent = n; d.classList.add("n" + n); }
+    } else if (flagged.has(k)) d.textContent = "🚩";
+  }
+  $("left").textContent = mineSet.size - flagged.size;
+}
+
+function setButtons() {
+  const playing = state === "playing", lost = state === "lost";
+  $("undo").disabled = !history.length || !(playing || lost);
+  $("flagmode").disabled = !playing;
+  $("giveup").disabled = !(playing || lost);
+  $("start").disabled = !(state === "ready");
+}
+
+function undo() {
+  if (!history.length || !(state === "playing" || state === "lost")) return;
+  const h = history.pop();
+  const wasLost = state === "lost";
+  opened = h.opened; flagged = h.flagged;
+  state = "playing";
+  undoCount++;
+  log.push({ t: now(), action: "undo", after_mine: wasLost });
+  renderAll();
+  $("msg").textContent = wasLost ? "地雷を開ける前に戻しました" : "1手戻しました";
+  setButtons();
+}
+
+function act(kind, r, c) {
+  if (state !== "playing") return;
+  const k = r + "," + c;
+  if (opened.has(k)) return;
+  if (kind === "open" && flagged.has(k)) return;
+  const t = now();
+  history.push({ opened: new Set(opened), flagged: new Set(flagged) });
+  $("msg").textContent = "";
+  if (kind === "flag") {
+    if (flagged.has(k)) { flagged.delete(k); log.push({ t, action: "unflag", cell: [r, c] }); }
+    else { flagged.add(k); log.push({ t, action: "flag", cell: [r, c] }); }
+    renderAll(); setButtons();
+    return;
+  }
+  if (isMine(r, c)) {
+    log.push({ t, action: "open", cell: [r, c], result: "mine" });
+    state = "lost";
+    renderAll();
+    cells[r][c].classList.add("boom");
+    cells[r][c].textContent = "💣";
+    $("msg").textContent = "地雷を開けてしまいました。うっかりなら「1手戻す」で戻れます。";
+    setButtons();
+    return;
+  }
+  const n = openCell(r, c);
+  log.push({ t, action: "open", cell: [r, c], result: "ok", opened: n });
+  renderAll();
+  if (opened.size === R * C - mineSet.size) finish("won");
+  setButtons();
+}
+
+function start() {
+  opened = new Set(); flagged = new Set(); log = []; history = []; undoCount = 0;
+  t0 = performance.now();
+  session = { id: randomId(12), started_at: new Date().toISOString() };
+  state = "playing";
+  const [fr, fc] = P.first;
+  const n = openCell(fr, fc);
+  log.push({ t: 0, action: "start", cell: [fr, fc], opened: n, startedAt: session.started_at });
+  renderAll();
+  setButtons();
+}
+
+function finish(result) {
+  state = result;
+  log.push({ t: now(), action: "end", result });
+  if (result === "won") $("msg").textContent = "クリア！ 最後に3つだけ質問に答えてください。";
+  else {
+    $("msg").textContent = "おつかれさまでした。最後に3つだけ質問に答えてください。";
+    mineSet.forEach(k => {   // あきらめたときは地雷の場所を見せる
+      const [r, c] = k.split(",").map(Number);
+      if (!flagged.has(k)) cells[r][c].textContent = "💣";
+    });
+  }
+  $("survey").style.display = "block";
+  setButtons();
+  beaconRecord(record(false));   // アンケート前に閉じられても、ここまでは残す
+}
+
+function giveup() {
+  if (!confirm("この問題をあきらめますか？")) return;
+  finish("gave_up");
+}
+
+function record(final) {
+  const val = name => (document.querySelector(`input[name=${name}]:checked`) || {}).value || null;
+  const outcome = ["won", "gave_up"].includes(state) ? state : state === "sent" ? lastOutcome : "left";
+  return {
+    schema: 1,
+    session_id: session.id,
+    final,
+    board_id: P.id,
+    puzzle_no: NO,
+    user: { name: user.name, key: user.key },
+    outcome,
+    undo_count: undoCount,
+    started_at: session.started_at,
+    sent_at: new Date().toISOString(),
+    survey: final ? {
+      difficulty: val("diff") ? Number(val("diff")) : null,
+      guessed: val("guess"),
+      comment: $("comment").value,
+    } : null,
+    log,
+    user_agent: navigator.userAgent,
+  };
+}
+
+let lastOutcome = null;
+async function send() {
+  if (!(state === "won" || state === "gave_up")) return;
+  const rec = record(true);
+  lastOutcome = state;
+  state = "sent";
+  $("send").disabled = true;
+  const ok = await sendRecord(rec);
+  setDone(user, NO, lastOutcome);
+  $("survey").style.display = "none";
+  $("after").classList.remove("hidden");
+  $("aftermsg").textContent = ok ? "送信しました。ありがとうございます！"
+    : "通信できなかったので、この端末に保存しました。次に一覧を開いたときに自動で送ります。";
+  const next = puzzleByNo(NO + 1);
+  if (next) $("next").href = `play.html?q=${NO + 1}`;
+  else { $("next").textContent = "一覧へ（全問おわり）"; $("next").href = "index.html"; }
+  setButtons();
+}
+
+// 画面を見ていなかった時間も記録する（あとで考えた時間から除くため）
+document.addEventListener("visibilitychange", () => {
+  if (state === "playing" || state === "lost") log.push({ t: now(), action: document.hidden ? "hidden" : "visible" });
+});
+// 途中で閉じたときは、そこまでの記録を送る
+window.addEventListener("pagehide", () => {
+  if (session && (state === "playing" || state === "lost")) {
+    log.push({ t: now(), action: "leave" });
+    beaconRecord(record(false));
+  }
+});
+
+const diffLabels = ["とても簡単", "簡単", "ふつう", "難しい", "とても難しい"];
+for (const [i, s] of diffLabels.entries()) {
+  const l = document.createElement("label");
+  const inp = document.createElement("input");
+  inp.type = "radio"; inp.name = "diff"; inp.value = i + 1;
+  l.append(inp, ` ${i + 1}：${s}`);
+  $("q-diff").appendChild(l);
+}
+$("start").addEventListener("click", start);
+$("undo").addEventListener("click", undo);
+$("giveup").addEventListener("click", giveup);
+$("send").addEventListener("click", send);
+$("flagmode").addEventListener("click", () => {
+  flagMode = !flagMode;
+  $("flagmode").setAttribute("aria-pressed", flagMode);
+  $("flagmode").textContent = flagMode ? "旗モード：オン" : "旗モード";
+});
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+});
+if (P && user) { build(); renderAll(); setButtons(); $("left").textContent = mineSet.size; }
+</script>
+</body>
+</html>
