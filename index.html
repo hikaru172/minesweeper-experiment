@@ -9,7 +9,7 @@
 <body>
 <main>
 <h1 id="title">マインスイーパーの推理実験</h1>
-<p>卒業研究のための実験です。マインスイーパーの問題を<b>5問</b>解いてもらいます。どの問題も、勘に頼らず推理だけで解けるように作ってあります。</p>
+<p>卒業研究のための実験です。マインスイーパーの問題を<b><span class="count">5</span>問</b>（最初の1問は練習）解いてもらいます。どの問題も、勘に頼らず推理だけで解けるように作ってあります。</p>
 
 <!-- 名前の登録 -->
 <section id="register" class="hidden">
@@ -32,9 +32,9 @@
 <!-- 問題の一覧 -->
 <section id="menu" class="hidden">
   <p><span id="hello"></span>　<button id="switch" style="font-size:13px; padding:4px 10px">別の人として登録</button></p>
-  <p class="note">問題1から順に解いてください。1問の目安は数分です。左クリックで開ける、右クリック（スマホは「旗モード」）で旗を立てます。</p>
+  <p class="note">上から順に解いてください。1問の目安は数分です。左クリックで開ける、右クリック（スマホは「旗モード」）で旗を立てます。</p>
   <ul class="list" id="list"></ul>
-  <p id="finished" class="box hidden">5問すべて終わりました。ご協力ありがとうございました！</p>
+  <p id="finished" class="box hidden"><span class="count">5</span>問すべて終わりました。ご協力ありがとうございました！</p>
   <p id="unsent" class="note"></p>
 </section>
 </main>
@@ -62,7 +62,7 @@ function showMenu(user) {
   for (const p of EXP.puzzles) {
     const li = document.createElement("li");
     const left = document.createElement("span");
-    left.textContent = `問題 ${p.no}`;
+    left.textContent = puzzleLabel(p);
     const right = document.createElement("span");
     right.style.display = "flex"; right.style.gap = "10px"; right.style.alignItems = "center";
     const state = done[p.no];
@@ -96,8 +96,16 @@ $("reg").addEventListener("click", () => {
   else showMenu(user);
 });
 
+// 確認は画面の中で行う（ブラウザの確認ダイアログは、環境によって出ないことがあるため）
+let switchArmed = null;
 $("switch").addEventListener("click", () => {
-  if (!confirm("別の人として登録し直しますか？（今の人の記録は送信済みなので消えません）")) return;
+  const btn = $("switch");
+  if (!switchArmed) {
+    btn.textContent = "本当に登録し直す？（もう一度押す。今までの記録は消えません）";
+    switchArmed = setTimeout(() => { switchArmed = null; btn.textContent = "別の人として登録"; }, 5000);
+    return;
+  }
+  clearTimeout(switchArmed); switchArmed = null; btn.textContent = "別の人として登録";
   localStorage.removeItem(STORE.user);
   $("name").value = ""; $("agree").checked = false; check();
   showRegister();

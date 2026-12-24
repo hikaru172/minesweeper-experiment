@@ -76,4 +76,8 @@ async function flushUnsent() {
   return loadJSON(STORE.unsent, []).length;
 }
 
+function puzzleLabel(p) { return p.label || `問題 ${p.no}`; }
+document.addEventListener("DOMContentLoaded", () => {
+  for (const el of document.querySelectorAll(".count")) el.textContent = EXP.puzzles.length;
+});
 function puzzleByNo(no) { return EXP.puzzles.find(p => p.no === no); }

@@ -54,8 +54,8 @@ const user = getUser();
 if (!user) location.replace(`index.html?next=${NO}`);
 if (!P) location.replace("index.html");
 
-$("title").textContent = `問題 ${NO}`;
-document.title = `問題 ${NO}`;
+$("title").textContent = puzzleLabel(P);
+document.title = puzzleLabel(P);
 $("who").textContent = user ? `${user.name} さん` : "";
 
 const R = P.rows, C = P.cols;
@@ -203,9 +203,25 @@ function finish(result) {
   beaconRecord(record(false));   // アンケート前に閉じられても、ここまでは残す
 }
 
+// 確認は画面の中で行う（ブラウザの確認ダイアログは、環境によって出ないことがあるため）
+let giveupArmed = null;
 function giveup() {
-  if (!confirm("この問題をあきらめますか？")) return;
+  if (!(state === "playing" || state === "lost")) return;
+  const btn = $("giveup");
+  if (!giveupArmed) {
+    btn.textContent = "本当にあきらめる？（もう一度押す）";
+    btn.classList.add("danger");
+    giveupArmed = setTimeout(resetGiveup, 5000);
+    return;
+  }
+  resetGiveup();
   finish("gave_up");
+}
+function resetGiveup() {
+  clearTimeout(giveupArmed);
+  giveupArmed = null;
+  $("giveup").textContent = "あきらめる";
+  $("giveup").classList.remove("danger");
 }
 
 function record(final) {

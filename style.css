@@ -31,3 +31,5 @@ input[type=text] { font: inherit; padding: 8px 10px; border: 1px solid #9aa79a; 
 #msg { font-weight: 700; }
 .hidden { display: none !important; }
 @media (max-width: 420px) { :root { --cell: 36px; } }
+
+button.danger { background: #c0392b; color: #fff; border-color: #c0392b; }
