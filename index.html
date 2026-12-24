@@ -9,7 +9,7 @@
 <body>
 <main>
 <h1 id="title">マインスイーパー</h1>
-<p>卒業研究のための実験です。マインスイーパーの問題を、<b>練習1問、本番<span class="count-main">5</span>問、計<span class="count">6</span>問</b>解いてもらいます。どの問題も、勘に頼らず推理だけで解けるように作ってあります。</p>
+<p id="intro">卒業研究のための実験です。マインスイーパーの問題を、<b>練習1問、本番<span class="count-main">5</span>問、計<span class="count">6</span>問</b>解いてもらいます。どの問題も、勘に頼らず推理だけで解けるように作ってあります。</p>
 
 <!-- 名前の登録 -->
 <section id="register" class="hidden">
@@ -55,7 +55,11 @@ const $ = id => document.getElementById(id);
 $("title").textContent = EXP.title;
 document.title = EXP.title;
 
+// 題名と実験の説明は、全部終わった人には出さない
+function showIntro(on) { for (const id of ["title", "intro"]) $(id).classList.toggle("hidden", !on); }
+
 function showRegister() {
+  showIntro(true);
   $("register").classList.remove("hidden");
   $("resume").classList.add("hidden");
 }
@@ -65,6 +69,7 @@ function showResume(user) {
   $("resume").classList.remove("hidden");
   $("hello").textContent = `${user.name} さん`;
   const next = nextPuzzle(user);
+  showIntro(!!next);
   $("continue").classList.toggle("hidden", !next);
   $("finished").classList.toggle("hidden", !!next);
   if (next) {
