@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>マインスイーパーの推理実験</title>
+<title>マインスイーパー</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-<h1 id="title">マインスイーパーの推理実験</h1>
-<p>卒業研究のための実験です。マインスイーパーの問題を<b><span class="count">5</span>問</b>（最初の1問は練習）解いてもらいます。どの問題も、勘に頼らず推理だけで解けるように作ってあります。</p>
+<h1 id="title">マインスイーパー</h1>
+<p>卒業研究のための実験です。マインスイーパーの問題を、<b>練習1問、本番<span class="count-main">5</span>問、計<span class="count">6</span>問</b>解いてもらいます。どの問題も、勘に頼らず推理だけで解けるように作ってあります。</p>
 
 <!-- 名前の登録 -->
 <section id="register" class="hidden">
@@ -17,24 +17,24 @@
     <p style="margin-top:0"><b>はじめに</b></p>
     <ul class="note" style="margin:0; padding-left:1.2em">
       <li>解いている間の操作（どのマスをいつ開けたか）と、簡単なアンケートの答えが記録され、研究に使われます。</li>
-      <li>名前は<b>ニックネーム</b>で構いません（本名は入れないでください）。結果は個人が分からない形でまとめます。</li>
-      <li>途中でやめても構いません。</li>
+      <li>登録した名前は、資料等に載る可能性があります。<b>本名など、個人が特定できる名前は使わず</b>、適当な名前を入力してください。</li>
+      <li>右クリックを使うため、<b>パソコン</b>で解いてください。</li>
+      <li>問題の順番は人によって違い、<b>後半の問題ほど難しいというわけではありません</b>。しばらく考えても分からないときは、「あきらめる」を押して次の問題へ進んでください。</li>
     </ul>
   </div>
   <p><label><input type="checkbox" id="agree"> 上の内容に同意して参加します</label></p>
   <div class="bar">
     <input type="text" id="name" maxlength="20" placeholder="ニックネーム">
-    <button id="reg" class="primary" disabled>登録する</button>
+    <button id="reg" class="primary" disabled>登録して練習をはじめる</button>
   </div>
   <p id="regmsg" class="note"></p>
 </section>
 
-<!-- 問題の一覧 -->
-<section id="menu" class="hidden">
+<!-- 登録したあとに開き直したとき：続きから、または全問おわり -->
+<section id="resume" class="hidden">
   <p><span id="hello"></span>　<button id="switch" style="font-size:13px; padding:4px 10px">別の人として登録</button></p>
-  <p class="note">上から順に解いてください。1問の目安は数分です。左クリックで開ける、右クリック（スマホは「旗モード」）で旗を立てます。</p>
-  <ul class="list" id="list"></ul>
-  <p id="finished" class="box hidden"><span class="count">5</span>問すべて終わりました。ご協力ありがとうございました！</p>
+  <p id="continue"><a id="go" class="btn primary"></a></p>
+  <p id="finished" class="box hidden">すべて終わりました。ご協力ありがとうございました！ このページは閉じて構いません。</p>
   <p id="unsent" class="note"></p>
 </section>
 </main>
@@ -45,42 +45,23 @@
 const $ = id => document.getElementById(id);
 $("title").textContent = EXP.title;
 document.title = EXP.title;
-const params = new URLSearchParams(location.search);
 
 function showRegister() {
   $("register").classList.remove("hidden");
-  $("menu").classList.add("hidden");
+  $("resume").classList.add("hidden");
 }
 
-function showMenu(user) {
+function showResume(user) {
   $("register").classList.add("hidden");
-  $("menu").classList.remove("hidden");
+  $("resume").classList.remove("hidden");
   $("hello").textContent = `${user.name} さん`;
-  const done = getDone(user);
-  const list = $("list");
-  list.textContent = "";
-  for (const p of EXP.puzzles) {
-    const li = document.createElement("li");
-    const left = document.createElement("span");
-    left.textContent = puzzleLabel(p);
-    const right = document.createElement("span");
-    right.style.display = "flex"; right.style.gap = "10px"; right.style.alignItems = "center";
-    const state = done[p.no];
-    if (state) {
-      const tag = document.createElement("span");
-      tag.className = "tag " + state;
-      tag.textContent = state === "won" ? "クリア" : "あきらめた";
-      right.appendChild(tag);
-    }
-    const a = document.createElement("a");
-    a.className = "btn" + (state ? "" : " primary");
-    a.href = `play.html?q=${p.no}`;
-    a.textContent = state ? "もう一度" : "解く";
-    right.appendChild(a);
-    li.append(left, right);
-    list.appendChild(li);
+  const next = nextPuzzle(user);
+  $("continue").classList.toggle("hidden", !next);
+  $("finished").classList.toggle("hidden", !!next);
+  if (next) {
+    $("go").href = `play.html?q=${puzzlePosition(user, next)}`;
+    $("go").textContent = `${puzzleTitle(user, next)}へ進む`;
   }
-  $("finished").classList.toggle("hidden", EXP.puzzles.some(p => !done[p.no]));
 }
 
 $("agree").addEventListener("change", check);
@@ -91,9 +72,7 @@ $("reg").addEventListener("click", () => {
   const name = $("name").value.trim().slice(0, 20);
   if (!name) return;
   const user = registerUser(name);
-  const next = Number(params.get("next"));
-  if (puzzleByNo(next)) location.href = `play.html?q=${next}`;
-  else showMenu(user);
+  location.href = `play.html?q=${puzzlePosition(user, nextPuzzle(user))}`;   // 登録したら、そのまま練習へ
 });
 
 // 確認は画面の中で行う（ブラウザの確認ダイアログは、環境によって出ないことがあるため）
@@ -112,7 +91,7 @@ $("switch").addEventListener("click", () => {
 });
 
 const user = getUser();
-if (user) showMenu(user); else showRegister();
+if (user) showResume(user); else showRegister();
 
 // 前に送れなかった記録があれば送り直す
 flushUnsent().then(n => {

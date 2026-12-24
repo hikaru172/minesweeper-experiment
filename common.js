@@ -27,11 +27,12 @@ function registerUser(name) {
   return user;
 }
 
-// 解いた結果（クリア／あきらめた）を、この端末に覚えておく
+// 解いた結果（クリア／あきらめた）を、この端末に覚えておく。
+// 問題番号ではなく盤面の id で覚える（問題を入れ替えたとき、前の結果と混ざらないように）
 function getDone(user) { return (loadJSON(STORE.done, {})[user.key]) || {}; }
-function setDone(user, no, outcome) {
+function setDone(user, boardId, outcome) {
   const all = loadJSON(STORE.done, {});
-  all[user.key] = { ...(all[user.key] || {}), [no]: outcome };
+  all[user.key] = { ...(all[user.key] || {}), [boardId]: outcome };
   saveJSON(STORE.done, all);
 }
 
@@ -76,8 +77,37 @@ async function flushUnsent() {
   return loadJSON(STORE.unsent, []).length;
 }
 
-function puzzleLabel(p) { return p.label || `問題 ${p.no}`; }
 document.addEventListener("DOMContentLoaded", () => {
   for (const el of document.querySelectorAll(".count")) el.textContent = EXP.puzzles.length;
+  for (const el of document.querySelectorAll(".count-main")) el.textContent = EXP.puzzles.filter(p => !isPractice(p)).length;
 });
-function puzzleByNo(no) { return EXP.puzzles.find(p => p.no === no); }
+function isPractice(p) { return p.label === "練習"; }
+// 次に解く問題（まだ終わっていない最初の問題）。全部終わっていれば undefined
+function nextPuzzle(user) {
+  const done = getDone(user);
+  return puzzleSeq(user).find(p => !done[p.id]);
+}
+
+// その人が解く順番。shuffle の付いた問題どうしだけを、人ごとにランダムに入れかえる。
+// 一度決めた順番は端末に覚えておき、開き直しても変わらないようにする（問題が替わったら決め直す）
+function puzzleSeq(user) {
+  const ids = EXP.puzzles.map(p => p.id);
+  const known = user.order || [];
+  if (known.length !== ids.length || !ids.every(id => known.includes(id))) {
+    const mixed = EXP.puzzles.filter(p => p.shuffle);
+    for (let i = mixed.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [mixed[i], mixed[j]] = [mixed[j], mixed[i]];
+    }
+    user.order = EXP.puzzles.map(p => (p.shuffle ? mixed.shift() : p).id);
+    saveJSON(STORE.user, user);
+  }
+  return user.order.map(id => EXP.puzzles.find(p => p.id === id));
+}
+// その人にとって何番目か（練習が 1）
+function puzzlePosition(user, p) { return puzzleSeq(user).indexOf(p) + 1; }
+// 画面に出す名前：練習のあとは、解く順に「問題 1」「問題 2」…（盤面の名前は出さない）
+function puzzleTitle(user, p) {
+  if (isPractice(p)) return "練習";
+  return `問題 ${puzzleSeq(user).filter(x => !isPractice(x)).indexOf(p) + 1}`;
+}

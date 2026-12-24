@@ -8,15 +8,26 @@
 </head>
 <body>
 <main>
-<p class="note"><a href="index.html">← 問題の一覧</a>　<span id="who"></span></p>
+<p class="note" id="who"></p>
 <h1 id="title">問題</h1>
-<p class="note">「スタート」を押すと最初のマスが開き、時間の記録が始まります。<br>
-左クリックで開ける／右クリックで旗。スマホは「旗モード」を押してからタップ。間違えて地雷を開けたら「1手戻す」で戻れます。</p>
+<div id="guide" class="box hidden">
+  <p style="margin-top:0"><b>まずは練習です。操作に慣れてください。</b></p>
+  <ul>
+    <li>地雷のないマスを<b>全部開けたらクリア</b>です。数字は、まわり8マスにある地雷の数です。</li>
+    <li><b>左クリック</b>：マスを開ける</li>
+    <li><b>右クリック</b>：地雷だと思うマスに旗を立てる（もう一度右クリックで外す）。旗は立てなくてもクリアできます。</li>
+    <li><b>1手戻す</b>：直前の操作を取り消す。地雷を開けてしまったときも、これで戻って続けられます。</li>
+    <li><b>あきらめる</b>：どうしても分からないときに押す（確認のため2回押します）。</li>
+    <li><b>残りの地雷</b>：地雷の総数から、立てた旗の数を引いた数です。最後の手がかりになることがあります。</li>
+  </ul>
+  <p style="margin-bottom:0">「スタート」を押すと、最初のマスが開きます。</p>
+</div>
+<p class="note" id="short">「スタート」を押すと最初のマスが開き、時間の記録が始まります。<br>
+左クリックで開ける／右クリックで旗。間違えて地雷を開けたら「1手戻す」で戻れます。</p>
 
 <div class="bar">
   <button id="start" class="primary">スタート</button>
   <button id="undo" disabled title="直前の操作を取り消します（Ctrl+Z でも戻せます）">1手戻す</button>
-  <button id="flagmode" aria-pressed="false" disabled>旗モード</button>
   <button id="giveup" disabled>あきらめる</button>
   <span>残りの地雷：<b id="left">-</b></span>
 </div>
@@ -24,22 +35,35 @@
 <div id="board"></div>
 
 <form id="survey" onsubmit="return false">
-  <label class="q">この問題はどれくらい難しかったですか？</label>
+  <div id="q-reason" class="hidden">
+    <label class="q" data-for="reason">あきらめた理由に、いちばん近いものはどれですか？</label>
+    <div class="scale" style="flex-direction:column; gap:6px">
+      <label><input type="radio" name="reason" value="where"> 次にどこを見ればいいか分からなかった</label>
+      <label><input type="radio" name="reason" value="decide"> 見る場所は分かったが、安全か地雷か決めきれなかった</label>
+      <label><input type="radio" name="reason" value="guess"> もう勘で開けるしかないと思った</label>
+      <label><input type="radio" name="reason" value="tired"> 疲れた・時間がなかった</label>
+      <label><input type="radio" name="reason" value="other"> その他（下の自由記述に書いてください）</label>
+    </div>
+  </div>
+  <label class="q" data-for="diff">この問題はどれくらい難しかったですか？</label>
   <div class="scale" id="q-diff"></div>
-  <label class="q">勘で開けたところはありましたか？</label>
+  <label class="q" data-for="guess">勘で開けたところはありましたか？</label>
   <div class="scale">
     <label><input type="radio" name="guess" value="none"> なかった</label>
     <label><input type="radio" name="guess" value="some"> 少しあった</label>
     <label><input type="radio" name="guess" value="many"> たくさんあった</label>
   </div>
-  <label class="q">一番悩んだ場所や、気づいたこと（自由に）</label>
+  <label class="q">一番悩んだ場所や、気づいたこと（書かなくても送れます）</label>
   <textarea id="comment" maxlength="1000"></textarea>
+  <p id="need" class="need hidden"></p>
   <p><button id="send" class="primary">答えて送信する</button></p>
 </form>
 
 <div id="after" class="box hidden" style="margin-top:20px">
   <p id="aftermsg" style="margin-top:0"></p>
-  <p style="margin-bottom:0"><a id="next" class="btn primary" href="index.html">次の問題へ</a>　<a class="btn" href="index.html">一覧に戻る</a></p>
+  <p id="mainnote" class="hidden"><b>練習はここまでです。次からが本番です。</b><br>
+  後半の問題ほど難しいというわけではありません。しばらく考えても分からないときは、「あきらめる」を押して次の問題へ進んで大丈夫です。</p>
+  <p style="margin-bottom:0"><a id="next" class="btn primary" href="index.html"></a></p>
 </div>
 </main>
 
@@ -48,15 +72,22 @@
 <script>
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const NO = Number(params.get("q"));
-const P = puzzleByNo(NO);
 const user = getUser();
-if (!user) location.replace(`index.html?next=${NO}`);
-if (!P) location.replace("index.html");
+// 順番どおりに解いてもらうため、開けるのは「まだ終わっていない最初の問題」だけ
+const P = user ? nextPuzzle(user) : null;
+if (!P) location.replace("index.html");                                  // 未登録、または全問おわり
+const POS = P ? puzzlePosition(user, P) : 0;   // その人にとって何番目か（練習が 1）
+if (P && Number(params.get("q")) !== POS) location.replace(`play.html?q=${POS}`);
+const ready = P && Number(params.get("q")) === POS;
+if (!ready) throw new Error("別のページへ移動します");                   // ここから下は動かさない
+const NO = P.no;
 
-$("title").textContent = puzzleLabel(P);
-document.title = puzzleLabel(P);
-$("who").textContent = user ? `${user.name} さん` : "";
+$("title").textContent = puzzleTitle(user, P);
+document.title = puzzleTitle(user, P);
+$("who").textContent = `${user.name} さん`;
+$("guide").classList.toggle("hidden", !isPractice(P));
+$("short").classList.toggle("hidden", isPractice(P));
+flushUnsent();   // 前に送れなかった記録があれば送り直す
 
 const R = P.rows, C = P.cols;
 const mineSet = new Set(P.mines.map(([r, c]) => r + "," + c));
@@ -64,7 +95,7 @@ const isMine = (r, c) => mineSet.has(r + "," + c);
 const num = (r, c) => P.numbers[r][c];
 
 let opened = new Set(), flagged = new Set(), log = [], t0, state = "ready";   // ready / playing / won / lost / gave_up / sent
-let history = [], undoCount = 0, flagMode = false;
+let history = [], undoCount = 0;
 let session = null;   // この回の記録の id と開始時刻
 const cells = [];
 
@@ -86,7 +117,7 @@ function build() {
     for (let c = 0; c < C; c++) {
       const d = document.createElement("div");
       d.className = "cell";
-      d.addEventListener("click", () => act(flagMode ? "flag" : "open", r, c));
+      d.addEventListener("click", () => act("open", r, c));
       d.addEventListener("contextmenu", e => { e.preventDefault(); act("flag", r, c); });
       el.appendChild(d);
       cells[r].push(d);
@@ -126,7 +157,6 @@ function renderAll() {
 function setButtons() {
   const playing = state === "playing", lost = state === "lost";
   $("undo").disabled = !history.length || !(playing || lost);
-  $("flagmode").disabled = !playing;
   $("giveup").disabled = !(playing || lost);
   $("start").disabled = !(state === "ready");
 }
@@ -192,12 +222,13 @@ function finish(result) {
   log.push({ t: now(), action: "end", result });
   if (result === "won") $("msg").textContent = "クリア！ 最後に3つだけ質問に答えてください。";
   else {
-    $("msg").textContent = "おつかれさまでした。最後に3つだけ質問に答えてください。";
+    $("msg").textContent = "おつかれさまでした。最後に4つだけ質問に答えてください。";
     mineSet.forEach(k => {   // あきらめたときは地雷の場所を見せる
       const [r, c] = k.split(",").map(Number);
       if (!flagged.has(k)) cells[r][c].textContent = "💣";
     });
   }
+  $("q-reason").classList.toggle("hidden", result !== "gave_up");   // 理由は、あきらめた人にだけ聞く
   $("survey").style.display = "block";
   setButtons();
   beaconRecord(record(false));   // アンケート前に閉じられても、ここまでは残す
@@ -233,6 +264,7 @@ function record(final) {
     final,
     board_id: P.id,
     puzzle_no: NO,
+    position: POS,
     user: { name: user.name, key: user.key },
     outcome,
     undo_count: undoCount,
@@ -241,6 +273,7 @@ function record(final) {
     survey: final ? {
       difficulty: val("diff") ? Number(val("diff")) : null,
       guessed: val("guess"),
+      give_up_reason: state === "gave_up" ? val("reason") : null,
       comment: $("comment").value,
     } : null,
     log,
@@ -248,22 +281,35 @@ function record(final) {
   };
 }
 
+// 選択式の質問は、全部答えないと送れない（自由記述は空でもよい）。まだのものに印を付けて true/false を返す
+function answered() {
+  const missing = ["reason", "diff", "guess"].filter(name =>
+    (name !== "reason" || state === "gave_up") && !document.querySelector(`input[name=${name}]:checked`));
+  for (const q of document.querySelectorAll("#survey label.q[data-for]"))
+    q.classList.toggle("need", missing.includes(q.dataset.for));
+  $("need").textContent = `まだ答えていない質問が ${missing.length} つあります（赤い文字の質問）。`;
+  $("need").classList.toggle("hidden", !missing.length);
+  return !missing.length;
+}
+
 let lastOutcome = null;
 async function send() {
   if (!(state === "won" || state === "gave_up")) return;
+  if (!answered()) return;
   const rec = record(true);
   lastOutcome = state;
   state = "sent";
   $("send").disabled = true;
   const ok = await sendRecord(rec);
-  setDone(user, NO, lastOutcome);
+  setDone(user, P.id, lastOutcome);
   $("survey").style.display = "none";
   $("after").classList.remove("hidden");
+  const next = nextPuzzle(user);
   $("aftermsg").textContent = ok ? "送信しました。ありがとうございます！"
-    : "通信できなかったので、この端末に保存しました。次に一覧を開いたときに自動で送ります。";
-  const next = puzzleByNo(NO + 1);
-  if (next) $("next").href = `play.html?q=${NO + 1}`;
-  else { $("next").textContent = "一覧へ（全問おわり）"; $("next").href = "index.html"; }
+    : "通信できなかったので、この端末に保存しました。次にページを開いたときに自動で送ります。";
+  $("mainnote").classList.toggle("hidden", !(isPractice(P) && next));
+  $("next").href = next ? `play.html?q=${puzzlePosition(user, next)}` : "index.html";
+  $("next").textContent = next ? `${puzzleTitle(user, next)}へ進む` : "終わる";
   setButtons();
 }
 
@@ -291,15 +337,12 @@ $("start").addEventListener("click", start);
 $("undo").addEventListener("click", undo);
 $("giveup").addEventListener("click", giveup);
 $("send").addEventListener("click", send);
-$("flagmode").addEventListener("click", () => {
-  flagMode = !flagMode;
-  $("flagmode").setAttribute("aria-pressed", flagMode);
-  $("flagmode").textContent = flagMode ? "旗モード：オン" : "旗モード";
-});
+// 一度「送信」を押したあとは、答えるたびに赤い印を消していく
+$("survey").addEventListener("change", () => { if (!$("need").classList.contains("hidden")) answered(); });
 document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
 });
-if (P && user) { build(); renderAll(); setButtons(); $("left").textContent = mineSet.size; }
+build(); renderAll(); setButtons();
 </script>
 </body>
 </html>
