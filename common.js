@@ -21,8 +21,9 @@ function randomId(n) {
 
 function getUser() { return loadJSON(STORE.user, null); }
 
-function registerUser(name) {
-  const user = { name, key: randomId(8), registered_at: new Date().toISOString() };
+// experience：遊んだ経験（1＝なし、2＝数回だけ、3＝そこそこ、4＝かなり）
+function registerUser(name, experience) {
+  const user = { name, key: randomId(8), experience, registered_at: new Date().toISOString() };
   saveJSON(STORE.user, user);
   return user;
 }

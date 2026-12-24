@@ -24,6 +24,13 @@
     </ul>
   </div>
   <p><label><input type="checkbox" id="agree"> 上の内容に同意して参加します</label></p>
+  <p class="q"><b>これまでに、マインスイーパーで遊んだことはありますか？</b>（いちばん近いもの）</p>
+  <div class="scale" id="experience" style="flex-direction:column; gap:6px">
+    <label><input type="radio" name="exp" value="1"> まったくない</label>
+    <label><input type="radio" name="exp" value="2"> 数回だけある（少し触ったことがあるくらい）</label>
+    <label><input type="radio" name="exp" value="3"> そこそこある（ときどき遊んでいた）</label>
+    <label><input type="radio" name="exp" value="4"> かなりある（よく遊んでいた、または今もよく遊ぶ）</label>
+  </div>
   <div class="bar">
     <input type="text" id="name" maxlength="20" placeholder="ニックネーム">
     <button id="reg" class="primary" disabled>登録して練習をはじめる</button>
@@ -67,12 +74,14 @@ function showResume(user) {
 
 $("agree").addEventListener("change", check);
 $("name").addEventListener("input", check);
-function check() { $("reg").disabled = !($("agree").checked && $("name").value.trim()); }
+$("experience").addEventListener("change", check);
+const experience = () => Number(document.querySelector("input[name=exp]:checked")?.value) || null;
+function check() { $("reg").disabled = !($("agree").checked && $("name").value.trim() && experience()); }
 
 $("reg").addEventListener("click", () => {
   const name = $("name").value.trim().slice(0, 20);
-  if (!name) return;
-  const user = registerUser(name);
+  if (!name || !experience()) return;
+  const user = registerUser(name, experience());
   location.href = `play.html?q=${puzzlePosition(user, nextPuzzle(user))}`;   // 登録したら、そのまま練習へ
 });
 
@@ -87,7 +96,9 @@ $("switch").addEventListener("click", () => {
   }
   clearTimeout(switchArmed); switchArmed = null; btn.textContent = "別の人として登録";
   localStorage.removeItem(STORE.user);
-  $("name").value = ""; $("agree").checked = false; check();
+  $("name").value = ""; $("agree").checked = false;
+  for (const x of document.querySelectorAll("input[name=exp]")) x.checked = false;
+  check();
   showRegister();
 });
 

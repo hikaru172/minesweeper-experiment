@@ -266,7 +266,7 @@ function record(final) {
     board_id: P.id,
     puzzle_no: NO,
     position: POS,
-    user: { name: user.name, key: user.key },
+    user: { name: user.name, key: user.key, experience: user.experience ?? null },
     outcome,
     undo_count: undoCount,
     started_at: session.started_at,
